@@ -15,7 +15,7 @@ Concours de pronostics entre amis sur les matchs des clubs professionnels du Hav
 ## Lancer en local
 ```bash
 pip install -r requirements.txt
-export HAVRE_ADMIN_PASSWORD=monmotdepasse   # ou havre/.streamlit/secrets.toml
+export HAVRE_ADMIN_PASSWORD=monmotdepasse   # ou .streamlit/secrets.toml à la racine du dépôt
 streamlit run havre/app.py
 python havre/test_havre.py                  # tests
 ```
@@ -23,7 +23,7 @@ python havre/test_havre.py                  # tests
 ## Stockage
 - Par défaut : SQLite dans `havre/data/pronos.db` (chemin modifiable via `HAVRE_DB_PATH`).
 - **Sur Streamlit Cloud, le disque est effacé à chaque redémarrage** : configure un Google Sheet
-  (`[havre] sheet_key` + `[gcp_service_account]`, cf. `.streamlit/secrets.toml.example`).
+  (`[havre] sheet_key` + `[gcp_service_account]`, modèle : `havre/.streamlit/secrets.toml.example`).
   Les onglets `clubs`, `matchs`, `joueurs`, `pronos` sont créés automatiquement.
 
 Pour déployer sur Streamlit Cloud : nouvelle app sur ce dépôt, fichier principal `havre/app.py`.
