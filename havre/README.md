@@ -10,7 +10,13 @@ Concours de pronostics entre amis sur les matchs des clubs professionnels du Hav
 - **Coefficient** par match (derby, coupe…) qui multiplie les points
 - Classement général et **par sport**, top 5 dans la barre latérale
 - Pronos des autres joueurs dévoilés au coup d'envoi, avec tendances
-- Espace **admin** : clubs, calendrier, saisie/correction des résultats, reset des PIN
+- **Cagnotte** : bouton de paiement, statut « payé / en attente » visible par chaque joueur,
+  suivi des paiements par l'admin (case à cocher), répartition des gains dans le règlement
+- Bouton **groupe WhatsApp**
+- **E-mails** (facultatifs) : bienvenue à l'inscription (liens cagnotte + WhatsApp), récap des
+  pronostics à chaque enregistrement (avec rappel de paiement si besoin)
+- Espace **admin** : clubs, calendrier, saisie/correction des résultats, paiements,
+  liste des e-mails à copier, reset des PIN
 
 ## Lancer en local
 ```bash
@@ -19,6 +25,10 @@ export HAVRE_ADMIN_PASSWORD=monmotdepasse   # ou .streamlit/secrets.toml à la r
 streamlit run havre/app.py
 python havre/test_havre.py                  # tests
 ```
+
+## Configuration
+Tout se règle dans les secrets Streamlit : modèle commenté dans `havre/.streamlit/secrets.toml.example`
+(mot de passe admin, liens cagnotte / WhatsApp, montant, répartition, e-mail, Google Sheet).
 
 ## Stockage
 - Par défaut : SQLite dans `havre/data/pronos.db` (chemin modifiable via `HAVRE_DB_PATH`).

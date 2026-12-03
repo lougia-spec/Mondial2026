@@ -11,6 +11,7 @@ import pandas as pd
 import streamlit as st
 
 from scoring import SPORTS, calculer_points, description_bareme, regles
+from notifications import email_bienvenue, email_recap, envoyer_email
 from storage import GSheetsBackend, SQLiteBackend, Store
 
 TZ = ZoneInfo("Europe/Paris")
@@ -65,6 +66,17 @@ def get_store():
 
 store = get_store()
 ADMIN_PASSWORD = secret("havre", "admin_password") or os.environ.get("HAVRE_ADMIN_PASSWORD")
+
+# Liens et cagnotte : tous facultatifs, n'apparaissent que s'ils sont renseignés.
+LIENS = {
+    "cagnotte": secret("havre", "lien_cagnotte") or os.environ.get("HAVRE_LIEN_CAGNOTTE"),
+    "whatsapp": secret("havre", "lien_whatsapp") or os.environ.get("HAVRE_LIEN_WHATSAPP"),
+    "participation": secret("havre", "participation") or os.environ.get("HAVRE_PARTICIPATION"),
+    "app": secret("havre", "lien_app") or os.environ.get("HAVRE_LIEN_APP"),
+}
+REPARTITION = secret("havre", "repartition")  # texte libre (markdown) sur le partage des gains
+_email_cfg = secret("email")
+EMAIL_CONFIG = dict(_email_cfg) if _email_cfg and "address" in _email_cfg else None
 
 
 # ----------------------------------------------------------- helpers ---
@@ -158,6 +170,14 @@ with st.sidebar:
     st.divider()
     if joueur:
         st.success(f"Connecté : **{joueur}**")
+        moi = store.joueur(joueur) or {}
+        if LIENS["cagnotte"]:
+            if moi.get("paye"):
+                st.caption("💰 Participation : ✅ réglée, merci !")
+            else:
+                st.caption(f"💰 Participation{' (' + LIENS['participation'] + ')' if LIENS['participation'] else ''}"
+                           " : ⏳ en attente")
+                st.link_button("💳 Payer ma participation", LIENS["cagnotte"], use_container_width=True)
         if st.button("Se déconnecter", use_container_width=True):
             st.session_state.pop("joueur")
             st.rerun()
@@ -166,13 +186,20 @@ with st.sidebar:
             st.write("#### 🔐 Connexion / Inscription")
             pseudo = st.text_input("Pseudo")
             pin = st.text_input("Code PIN (4 chiffres)", type="password", max_chars=4)
+            email = st.text_input("E-mail (facultatif, à l'inscription)",
+                                  help="Pour recevoir les liens du concours et le récap de tes pronostics.")
             st.caption("Nouveau ? Choisis un pseudo et un code : ton compte est créé automatiquement.")
             if st.form_submit_button("Entrer", use_container_width=True):
-                ok, msg, canon = store.connexion(pseudo, pin)
+                ok, msg, canon, nouveau = store.connexion(pseudo, pin, email)
                 if ok:
                     st.session_state["joueur"] = canon
+                    if nouveau and email.strip() and EMAIL_CONFIG:
+                        envoyer_email(EMAIL_CONFIG, email.strip(), *email_bienvenue(canon, LIENS))
+                    st.session_state["flash"] = msg
                     st.rerun()
                 st.error(msg)
+    if LIENS["whatsapp"]:
+        st.link_button("💬 Groupe WhatsApp", LIENS["whatsapp"], use_container_width=True)
     st.divider()
     st.write("#### 🏆 Top 5")
     top = calc_classement(pronos, matchs, clubs_par_id)
@@ -183,6 +210,9 @@ with st.sidebar:
                      use_container_width=True)
     st.caption(f"{len(store.joueurs())} joueurs · stockage : {store.nom_moteur}")
 
+
+if "flash" in st.session_state:
+    st.toast(st.session_state.pop("flash"), icon="⚓")
 
 st.markdown("""<div class="bandeau"><h1>⚓ Pronos Havrais</h1>
 <p>HAC, STB, Dock's… pronostique les matchs des clubs pros du Havre et défie tes potes !</p></div>""",
@@ -272,6 +302,10 @@ with t_pronos:
                         if s_dom is not None and s_ext is not None:
                             ph, pa = (s_dom, s_ext) if m["domicile"] else (s_ext, s_dom)
                             saisies[m["id"]] = (int(ph), int(pa), club["sport"])
+                moi = store.joueur(joueur) or {}
+                recap = False
+                if EMAIL_CONFIG and moi.get("email"):
+                    recap = st.checkbox(f"📧 M'envoyer un récap par e-mail ({moi['email']})", value=True)
                 envoyer = st.form_submit_button("💾 Enregistrer mes pronostics", use_container_width=True,
                                                 type="primary")
             if envoyer:
@@ -290,6 +324,22 @@ with t_pronos:
                     store.save_pronos(joueur, a_sauver)
                     st.success(f"✅ {len(a_sauver)} pronostic(s) enregistré(s). Bonne chance !")
                     st.balloons()
+                    if recap:
+                        mes_tous = {p["match_id"]: p for p in store.pronos() if p["pseudo"] == joueur}
+                        lignes_recap = [
+                            f"{fmt_date(m)} — " + affiche(m, club_de(m, clubs_par_id),
+                                                          mes_tous[m["id"]]["prono_havre"],
+                                                          mes_tous[m["id"]]["prono_adv"]).replace("**", "")
+                            for m in matchs if est_ouvert(m) and m["id"] in mes_tous]
+                        ok, err = envoyer_email(EMAIL_CONFIG, moi["email"],
+                                                *email_recap(joueur, lignes_recap, LIENS, moi.get("paye")))
+                        if ok:
+                            st.caption("📧 Récap envoyé par e-mail.")
+                        else:
+                            st.caption(f"⚠️ Le récap par e-mail n'a pas pu être envoyé ({err}).")
+                    if LIENS["cagnotte"] and not moi.get("paye"):
+                        st.info("⏳ N'oublie pas de régler ta participation !")
+                        st.link_button("💳 Payer ma participation", LIENS["cagnotte"])
                 elif not erreurs:
                     st.warning("Remplis au moins un score complet.")
 
@@ -334,6 +384,18 @@ with t_mes:
                 "Points": pts,
             })
         st.metric("Mes points", total)
+        moi = store.joueur(joueur) or {}
+        with st.expander("⚙️ Mon compte"):
+            if LIENS["cagnotte"]:
+                st.write("💰 Participation : " + ("✅ réglée" if moi.get("paye") else "⏳ en attente "
+                         "(le statut est mis à jour par l'organisateur après réception)"))
+            with st.form("mon_email"):
+                nouvel_email = st.text_input("Mon e-mail", moi.get("email") or "")
+                if st.form_submit_button("Enregistrer"):
+                    if store.set_email(joueur, nouvel_email):
+                        st.success("E-mail mis à jour.")
+                    else:
+                        st.error("Adresse e-mail invalide.")
         if lignes:
             df = pd.DataFrame(lignes).sort_values("Date", ascending=False)
             df["Date"] = df["Date"].map(lambda d: d.strftime("%d/%m/%Y %H:%M") if d else "")
@@ -390,6 +452,14 @@ with t_regles:
 * Certains matchs (derbys, phases finales…) peuvent avoir un **coefficient** ⭐ qui multiplie les points.
 * En cas d'égalité au classement : plus grand nombre de scores exacts, puis de bons résultats.
 """)
+    if LIENS["cagnotte"] or REPARTITION:
+        st.markdown("### 💰 Cagnotte")
+        if LIENS["participation"]:
+            st.markdown(f"* Participation : **{LIENS['participation']}** par joueur.")
+        if REPARTITION:
+            st.markdown(REPARTITION)
+        if LIENS["cagnotte"]:
+            st.link_button("💳 Payer ma participation", LIENS["cagnotte"])
     st.markdown("### 🎯 Barème par sport")
     st.caption("Le barème est adapté à chaque sport : trouver le score exact d'un match de basket "
                "est bien plus dur qu'au foot, alors l'écart de points est aussi récompensé.")
@@ -534,11 +604,36 @@ with t_admin:
 
         with a_joueurs:
             js = store.joueurs()
-            st.write(f"#### {len(js)} joueur(s)")
+            nb_payes = sum(1 for j in js if j["paye"])
+            c1, c2, c3 = st.columns(3)
+            c1.metric("Joueurs", len(js))
+            c2.metric("Participations réglées", f"{nb_payes} / {len(js)}")
+            c3.metric("Avec e-mail", sum(1 for j in js if j["email"]))
             if js:
-                st.dataframe(pd.DataFrame([{"Pseudo": j["pseudo"], "Inscrit le": j["cree_le"],
-                                            "Pronos": sum(p["pseudo"] == j["pseudo"] for p in pronos)}
-                                           for j in js]), hide_index=True, use_container_width=True)
+                df_j = pd.DataFrame([{"Pseudo": j["pseudo"], "E-mail": j["email"] or "",
+                                      "Payé": bool(j["paye"]), "Inscrit le": j["cree_le"],
+                                      "Pronos": sum(p["pseudo"] == j["pseudo"] for p in pronos)}
+                                     for j in js])
+                st.caption("Coche « Payé » à réception d'une participation, puis enregistre.")
+                edite = st.data_editor(df_j, hide_index=True, use_container_width=True,
+                                       disabled=["Pseudo", "E-mail", "Inscrit le", "Pronos"],
+                                       key="editeur_joueurs")
+                if st.button("💾 Enregistrer les paiements"):
+                    nb = 0
+                    for avant, apres in zip(df_j.to_dict("records"), edite.to_dict("records")):
+                        if avant["Payé"] != apres["Payé"]:
+                            store.set_paye(apres["Pseudo"], apres["Payé"])
+                            nb += 1
+                    st.session_state["flash"] = f"{nb} statut(s) de paiement mis à jour."
+                    st.rerun()
+                emails = [j["email"] for j in js if j["email"]]
+                if emails:
+                    with st.expander("📋 Copier les e-mails (pour un envoi groupé)"):
+                        st.code(", ".join(emails), language=None)
+                        sans = [j["email"] for j in js if j["email"] and not j["paye"]]
+                        if sans and LIENS["cagnotte"]:
+                            st.write("Joueurs n'ayant pas encore payé :")
+                            st.code(", ".join(sans), language=None)
                 with st.form("reset_pin"):
                     st.write("Réinitialiser le code PIN d'un joueur qui l'a oublié")
                     c1, c2 = st.columns(2)

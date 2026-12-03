@@ -5,6 +5,7 @@ supprimer) ; toute la logique métier est dans la classe Store.
 """
 import hashlib
 import os
+import re
 import sqlite3
 import time
 from datetime import datetime
@@ -13,12 +14,12 @@ SCHEMA = {
     "clubs": ["id", "nom", "sport", "competition", "actif"],
     "matchs": ["id", "club_id", "adversaire", "domicile", "date", "heure",
                "competition", "coef", "score_havre", "score_adv"],
-    "joueurs": ["pseudo", "pin_hash", "cree_le"],
+    "joueurs": ["pseudo", "pin_hash", "cree_le", "email", "paye"],
     "pronos": ["pseudo", "match_id", "prono_havre", "prono_adv", "maj_le"],
 }
 
 INT_FIELDS = {"id", "club_id", "domicile", "coef", "score_havre", "score_adv",
-              "match_id", "prono_havre", "prono_adv", "actif"}
+              "match_id", "prono_havre", "prono_adv", "actif", "paye"}
 
 CLUBS_DEFAUT = [
     ("HAC Football", "Football", "Ligue 1"),
@@ -49,6 +50,10 @@ def hash_pin(pseudo, pin):
     return hashlib.sha256(f"havre::{pseudo.lower()}::{pin}".encode()).hexdigest()
 
 
+def email_valide(email):
+    return re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email or "") is not None
+
+
 def maintenant():
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
@@ -65,6 +70,11 @@ class SQLiteBackend:
         for table, cols in SCHEMA.items():
             self.conn.execute(
                 f"CREATE TABLE IF NOT EXISTS {table} ({', '.join(cols)})")
+            # migration : ajoute les colonnes apparues dans une version plus récente
+            presentes = {r[1] for r in self.conn.execute(f"PRAGMA table_info({table})")}
+            for col in cols:
+                if col not in presentes:
+                    self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {col}")
         self.conn.commit()
 
     def all(self, table):
@@ -106,8 +116,15 @@ class GSheetsBackend:
             if ws is None:
                 ws = self.ss.add_worksheet(title=table, rows=200, cols=len(cols))
                 ws.append_row(cols)
-            elif not ws.row_values(1):
-                ws.append_row(cols)
+            else:
+                header = ws.row_values(1)
+                if not header:
+                    ws.append_row(cols)
+                elif header != cols and cols[:len(header)] == header:
+                    # migration : nouvelles colonnes ajoutées en fin de ligne
+                    if ws.col_count < len(cols):
+                        ws.add_cols(len(cols) - ws.col_count)
+                    ws.update(values=[cols], range_name="A1")
             self._ws[table] = ws
 
     def _rows(self, table):
@@ -225,27 +242,48 @@ class Store:
     def joueurs(self):
         return self.db.all("joueurs")
 
-    def connexion(self, pseudo, pin):
-        """Retourne (ok, message, pseudo canonique). Crée le compte s'il n'existe pas."""
+    def connexion(self, pseudo, pin, email=None):
+        """Retourne (ok, message, pseudo canonique, nouveau_compte).
+
+        Crée le compte s'il n'existe pas."""
         pseudo = pseudo.strip()
         if len(pseudo) < 2:
-            return False, "Le pseudo doit faire au moins 2 caractères.", None
+            return False, "Le pseudo doit faire au moins 2 caractères.", None, False
         if not (pin.isdigit() and len(pin) == 4):
-            return False, "Le code PIN doit contenir exactement 4 chiffres.", None
+            return False, "Le code PIN doit contenir exactement 4 chiffres.", None, False
         for j in self.joueurs():
             if j["pseudo"].lower() == pseudo.lower():
                 if j["pin_hash"] == hash_pin(j["pseudo"], pin):
-                    return True, f"Content de te revoir, {j['pseudo']} !", j["pseudo"]
-                return False, "Code PIN incorrect pour ce pseudo.", None
+                    return True, f"Content de te revoir, {j['pseudo']} !", j["pseudo"], False
+                return False, "Code PIN incorrect pour ce pseudo.", None, False
+        email = (email or "").strip()
+        if email and not email_valide(email):
+            return False, "Adresse e-mail invalide.", None, False
         self.db.insert("joueurs", {"pseudo": pseudo, "pin_hash": hash_pin(pseudo, pin),
-                                   "cree_le": maintenant()})
-        return True, f"Bienvenue {pseudo} ! Ton compte est créé.", pseudo
+                                   "cree_le": maintenant(), "email": email or None, "paye": 0})
+        return True, f"Bienvenue {pseudo} ! Ton compte est créé.", pseudo, True
+
+    def joueur(self, pseudo):
+        return next((j for j in self.joueurs() if j["pseudo"] == pseudo), None)
+
+    def _maj_joueur(self, pseudo, **champs):
+        j = self.joueur(pseudo)
+        if j is not None:
+            j.update(champs)
+            self.db.update("joueurs", {"pseudo": pseudo}, j)
+
+    def set_email(self, pseudo, email):
+        email = (email or "").strip()
+        if email and not email_valide(email):
+            return False
+        self._maj_joueur(pseudo, email=email or None)
+        return True
+
+    def set_paye(self, pseudo, paye):
+        self._maj_joueur(pseudo, paye=1 if paye else 0)
 
     def reset_pin(self, pseudo, nouveau_pin):
-        for j in self.joueurs():
-            if j["pseudo"] == pseudo:
-                j["pin_hash"] = hash_pin(pseudo, nouveau_pin)
-                self.db.update("joueurs", {"pseudo": pseudo}, j)
+        self._maj_joueur(pseudo, pin_hash=hash_pin(pseudo, nouveau_pin))
 
     # pronos
     def pronos(self):

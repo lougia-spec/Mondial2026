@@ -37,11 +37,21 @@ def test_store_flow():
     with tempfile.TemporaryDirectory() as d:
         store = Store(SQLiteBackend(os.path.join(d, "t.db")))
         assert len(store.clubs()) >= 4
-        ok, _, p = store.connexion("Mika", "1234")
-        assert ok and p == "Mika"
+        ok, _, p, nouveau = store.connexion("Mika", "1234", "mika@exemple.fr")
+        assert ok and p == "Mika" and nouveau
         assert store.connexion("mika", "0000")[0] is False
-        assert store.connexion("MIKA", "1234") == (True, "Content de te revoir, Mika !", "Mika")
+        assert store.connexion("MIKA", "1234") == (True, "Content de te revoir, Mika !", "Mika", False)
         assert store.connexion("Zoe", "12a4")[0] is False
+        assert store.connexion("Zoe", "1234", "pas-un-email")[0] is False
+        assert store.joueur("Mika")["email"] == "mika@exemple.fr"
+        assert store.joueur("Mika")["paye"] == 0
+        store.set_paye("Mika", True)
+        assert store.joueur("Mika")["paye"] == 1
+        assert store.set_email("Mika", "faux") is False
+        assert store.set_email("Mika", "")
+        assert store.joueur("Mika")["email"] is None
+        store.reset_pin("Mika", "9999")
+        assert store.connexion("Mika", "9999")[0]
 
         club = store.clubs()[0]
         mid = store.save_match(None, club_id=club["id"], adversaire="Rouen", domicile=1,
@@ -59,6 +69,35 @@ def test_store_flow():
 
         store.delete_match(mid)
         assert store.matchs() == [] and store.pronos() == []
+
+
+def test_migration_ancienne_base():
+    """Une base créée par la 1re version (sans email/paye) doit continuer à fonctionner."""
+    import sqlite3
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "old.db")
+        conn = sqlite3.connect(path)
+        conn.execute("CREATE TABLE joueurs (pseudo, pin_hash, cree_le)")
+        conn.execute("INSERT INTO joueurs VALUES ('Ancien', 'x', '2026-01-01')")
+        conn.commit()
+        conn.close()
+        store = Store(SQLiteBackend(path))
+        j = store.joueur("Ancien")
+        assert j["email"] is None and j["paye"] is None
+        store.set_paye("Ancien", True)
+        assert store.joueur("Ancien")["paye"] == 1
+
+
+def test_emails():
+    from notifications import email_bienvenue, email_recap, envoyer_email
+    liens = {"cagnotte": "https://pay/x", "whatsapp": "https://wa/x", "participation": "5 €"}
+    sujet, corps = email_bienvenue("Mika", liens)
+    assert "Mika" in corps and "https://pay/x" in corps and "5 €" in corps and "https://wa/x" in corps
+    _, corps = email_recap("Mika", ["Sam. — HAC 2 – 1 Rouen"], liens, paye=False)
+    assert "HAC 2 – 1 Rouen" in corps and "rappel" in corps and "https://pay/x" in corps
+    _, corps = email_recap("Mika", ["x"], liens, paye=True)
+    assert "rappel" not in corps and "https://pay/x" not in corps and "https://wa/x" in corps
+    assert envoyer_email(None, "a@b.fr", "s", "c") == (False, "e-mail non configuré")
 
 
 if __name__ == "__main__":
