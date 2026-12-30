@@ -1,0 +1,3 @@
+{"name": "Mon poêle", "short_name": "Poêle", "lang": "fr", "start_url": "/", "display": "standalone",
+ "background_color": "#f3f4f1", "theme_color": "#f3f4f1",
+ "icons": [{"src": "/icone.svg", "sizes": "any", "type": "image/svg+xml"}]}

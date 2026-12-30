@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Mon poêle</title>
+<link rel="icon" href="/icone.svg">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main id="connexion" hidden>
+  <form id="f-connexion">
+    <img src="/icone.svg" alt="" width="64" height="64">
+    <h1>Mon poêle</h1>
+    <label>Mot de passe <input type="password" id="mdp" autocomplete="current-password" required></label>
+    <button class="principal">Ouvrir</button>
+  </form>
+</main>
+
+<div id="appli" hidden>
+  <nav aria-label="Rubriques">
+    <button data-vue="poele" aria-current="page">Poêle</button>
+    <button data-vue="planning">Planning</button>
+    <button data-vue="absence">Absence</button>
+    <button data-vue="reglages">Réglages</button>
+  </nav>
+  <main>
+    <p id="demo" class="bandeau" hidden>Démonstration : ce poêle est simulé.</p>
+    <section id="v-poele"></section>
+    <section id="v-planning" hidden></section>
+    <section id="v-absence" hidden></section>
+    <section id="v-reglages" hidden></section>
+  </main>
+</div>
+<p id="message" role="status" aria-live="polite"></p>
+<dialog id="dialogue"></dialog>
+<script src="/app.js" type="module"></script>
+</body>
+</html>
