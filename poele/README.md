@@ -37,6 +37,8 @@ cp .env.example .env     # puis compléter
 docker compose up -d --build
 ```
 
+Sur un Mac, avec Python 3.11 ou plus : `bash mac.sh`. Le planning s'arrête si le Mac s'éteint ou si son capot est fermé.
+
 Sans Docker (Python 3.11 ou plus) :
 
 ```sh
