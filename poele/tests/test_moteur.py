@@ -182,6 +182,22 @@ def test_surchauffe_en_manuel(banc):
     assert b.prises() == [(40, 1)]
 
 
+def test_nouvelle_consigne_pendant_l_allumage(banc):
+    for ignore in (False, True):
+        b = banc(a(12), actif=False)
+        b.mettre(code=4, consigne=22.0)
+        b.passer(20)
+        b.poele.sourd = ignore
+        asyncio.run(b.m.commander(Cible(marche=True, temp=20.0)))
+        b.passer(600)
+        assert (42, 40) in b.prises()
+        b.poele.sourd = False
+        b.mettre(code=13)
+        b.passer(120)
+        assert b.poele.v["consigne"] == 20 and b.m.travail is None
+        assert not b.journal[0]["probleme"]
+
+
 def test_quitte_le_mode_confort(banc):
     for puissance, attendu in ((None, 1), (3, 0)):
         b = banc(a(6), jours=semaine(j0=[plage("06:00", "09:00", 21, puissance=puissance)]))

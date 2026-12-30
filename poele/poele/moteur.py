@@ -193,6 +193,10 @@ class Moteur:
             commandes += [mcz.cmd_consigne(c.temp), mcz.cmd_marche(True)]
             await self._essayer(t, "l'allumage", commandes)
             return
+        if etat.allumage and etat.consigne != c.temp and t.essais.get("la consigne", 0) < ESSAIS_MAX:
+            # Sans attendre la flamme ; si le poêle l'ignore, elle sera renvoyée ensuite.
+            await self._essayer(t, "la consigne", [mcz.cmd_consigne(c.temp)])
+            return
         if not etat.etabli:
             return  # allumage, extinction ou diagnostic en cours : patienter
 

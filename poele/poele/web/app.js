@@ -5,7 +5,7 @@ const VENTILATIONS = [["", "Inchangée"], [6, "Auto"], [0, "Arrêtée"], ...[1, 
 const REPLIS = [["eteint", "Éteint"], ["reduit", "Température réduite"]];
 
 let vue = null;       // dernière réponse du serveur
-let brouillon = null; // commande directe en préparation
+let brouillon = null; // commande directe en préparation, null tant que rien n'est modifié
 let onglet = "poele";
 
 // ------------------------------------------------------------------ outils
@@ -102,7 +102,7 @@ function dessinerPoele() {
         el("span", { className: `etat${p.marche ? " chaud" : ""}` }, p.libelle)),
       el("p", { className: "doux" },
         `Demandé : ${degres(p.consigne)}, ${p.profil ? `mode ${p.profil}` : `puissance ${p.auto ? "auto" : "manuelle"}`}`),
-      vue.en_cours && el("p", { className: "doux" }, "Commande en cours, en attente de la réponse du poêle…")));
+      vue.en_cours && el("p", { className: "bandeau" }, `Demande en cours : ${decrire(vue.en_cours)}. ${p.allumage ? "Elle sera confirmée à la fin de l'allumage, qui peut durer plusieurs minutes." : "En attente de la réponse du poêle."}`)));
   }
 
   if (pl) {
@@ -123,15 +123,18 @@ function dessinerPoele() {
 }
 
 function commandeDirecte(p) {
-  brouillon ??= { temp: Math.min(30, Math.max(5, p.consigne ?? 20)), puissance: null, ventilation: null };
-  const b = brouillon;
+  const demande = vue.en_cours?.marche ? vue.en_cours : { temp: p.consigne ?? 20, puissance: null, ventilation: null };
+  const b = brouillon ?? { temp: Math.min(30, Math.max(5, demande.temp)), puissance: demande.puissance, ventilation: demande.ventilation };
+  const modifier = (champs) => { brouillon = Object.assign(b, champs); };
   const affiche = el("output", {}, degres(b.temp));
   const bouger = (d) => () => {
-    b.temp = Math.min(30, Math.max(5, b.temp + d));
+    modifier({ temp: Math.min(30, Math.max(5, b.temp + d)) });
     affiche.textContent = degres(b.temp);
   };
   const envoyer = async (corps, texte) => {
-    if (await agir(api("POST", "commande", corps), texte)) brouillon = null;
+    const garde = brouillon;
+    brouillon = null;
+    if (!(await agir(api("POST", "commande", corps), texte))) brouillon = garde;
   };
   return el("div", { className: "carte" },
     el("h2", {}, "Commander maintenant"),
@@ -140,9 +143,9 @@ function commandeDirecte(p) {
         el("button", { onclick: bouger(-0.5), "aria-label": "Baisser" }, "−"), affiche,
         el("button", { onclick: bouger(0.5), "aria-label": "Monter" }, "+"))),
     el("label", {}, "Puissance",
-      choix(PUISSANCES, b.puissance, { onchange: (e) => (b.puissance = nombre(e.target.value)) })),
+      choix(PUISSANCES, b.puissance, { onchange: (e) => modifier({ puissance: nombre(e.target.value) }) })),
     el("label", {}, "Ventilation",
-      choix(VENTILATIONS, b.ventilation, { onchange: (e) => (b.ventilation = nombre(e.target.value)) })),
+      choix(VENTILATIONS, b.ventilation, { onchange: (e) => modifier({ ventilation: nombre(e.target.value) }) })),
     el("div", { className: "actions" },
       el("button", { className: "principal", disabled: p.alarme, onclick: () => envoyer({ marche: true, ...b }, "Demande envoyée") },
         p.marche ? "Appliquer" : "Allumer"),

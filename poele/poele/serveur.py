@@ -119,7 +119,7 @@ def _vue(app: web.Application) -> dict:
             "consigne": etat.consigne, "profil": etat.profil_special, "auto": etat.auto, "puissance": etat.puissance,
             "ventilation": etat.ventilation, "eco": etat.eco,
         },
-        "en_cours": m.travail.cible.libelle if m.travail else None,
+        "en_cours": _resume(m.travail.cible) if m.travail else None,
         "derogation": m.derogation,
         "planning": moment and {
             "actuel": _resume(moment.cible),
