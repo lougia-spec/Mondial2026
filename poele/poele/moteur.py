@@ -16,6 +16,7 @@ from datetime import datetime
 from typing import Any
 
 from . import protocole as mcz
+from .historique import Historique
 from .liaison import NonConnecte
 from .planning import Cible, Moment, calculer
 from .stockage import Stockage
@@ -41,10 +42,11 @@ class Travail:
 class Moteur:
     def __init__(
         self, liaison: Any, stockage: Stockage, horloge: Callable[[], datetime],
-        mono: Callable[[], float] = time.monotonic,
+        mono: Callable[[], float] = time.monotonic, historique: Historique | None = None,
     ) -> None:
         self.liaison = liaison
         self.stockage = stockage
+        self.historique = historique
         self._horloge = horloge
         self._mono = mono
         self._verrou = asyncio.Lock()
@@ -130,6 +132,11 @@ class Moteur:
             etat = self.etat
             if etat is None:
                 return
+            if self.historique:
+                try:
+                    self.historique.noter(etat)
+                except OSError:  # disque plein : le pilotage du poêle passe avant les courbes
+                    _LOG.exception("Historique non enregistré")
             try:
                 self._surveiller(etat)
                 await self._surchauffe(etat)

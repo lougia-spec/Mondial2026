@@ -6,6 +6,7 @@ import json
 from aiohttp import CookieJar, web
 from aiohttp.test_utils import TestClient, TestServer
 
+from poele.historique import Historique
 from poele.liaison import LiaisonCloud, LiaisonDemo, LiaisonLocale, normaliser
 from poele.protocole import DEMANDE_ETAT, cmd_consigne, lire_etat
 from poele.serveur import creer
@@ -93,7 +94,7 @@ def test_liaison_cloud():
 
 def test_api(tmp_path):
     async def scenario():
-        app = creer(LiaisonDemo(), Stockage(tmp_path), "motdepasse!", demo=True, periode=0.05)
+        app = creer(LiaisonDemo(), Stockage(tmp_path), Historique(tmp_path), "motdepasse!", demo=True, periode=0.05)
         async with TestClient(TestServer(app), cookie_jar=CookieJar(unsafe=True)) as c:
             assert (await c.get("/")).status == 200
             assert (await c.get("/api/etat")).status == 401
@@ -109,6 +110,9 @@ def test_api(tmp_path):
             assert (await c.post("/api/commande", json={"marche": True, "temp": 99})).status == 400
             r = await c.post("/api/commande", json={"marche": True, "temp": 21, "puissance": None, "ventilation": 2})
             assert (await r.json())["poele"]["marche"]
+            h = await (await c.get("/api/historique?heures=24")).json()
+            assert h["mesures"] and h["bilan"]["mini"] == 18
+            assert (await c.get("/api/historique?heures=9")).status == 400
             await c.post("/api/deconnexion")
             assert (await c.get("/api/etat")).status == 401
             for _ in range(9):

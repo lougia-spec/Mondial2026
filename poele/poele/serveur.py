@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 
 from aiohttp import web
 
+from .historique import TROU, Historique
 from .liaison import URL_LOCALE, LiaisonCloud, LiaisonDemo, LiaisonLocale, NonConnecte, normaliser
 from .moteur import Moteur
 from .planning import Cible, Invalide, calculer, valider, valider_niveau, valider_temp
@@ -24,12 +25,14 @@ from .stockage import Stockage
 WEB = Path(__file__).parent / "web"
 COOKIE = "poele"
 DUREE_SESSION = 180 * 86400
-PUBLICS = {"/", "/app.js", "/style.css", "/icone.svg", "/manifest.webmanifest", "/sante", "/api/connexion"}
+PUBLICS = {"/", "/app.js", "/suivi.js", "/style.css", "/icone.svg", "/manifest.webmanifest", "/sante", "/api/connexion"}
 MOTEUR = web.AppKey("moteur", Moteur)
 CLE = web.AppKey("cle", bytes)
 MOT_DE_PASSE = web.AppKey("mot_de_passe", str)
 DEMO = web.AppKey("demo", bool)
 ESSAIS = web.AppKey("essais", list)
+ZONE = web.AppKey("zone", ZoneInfo)
+PERIODES = {"24": 24, "168": 168, "720": 720}  # heures
 
 
 # ------------------------------------------------------------------ session
@@ -135,6 +138,21 @@ async def lire(requete: web.Request) -> web.Response:
     return web.json_response(_vue(requete.app))
 
 
+async def historique(requete: web.Request) -> web.Response:
+    heures = PERIODES.get(requete.query.get("heures", "24"))
+    if heures is None:
+        raise Invalide("Période inconnue.")
+    h = requete.app[MOTEUR].historique
+    fin = int(time.time()) + 1  # inclut la mesure de la seconde en cours
+    debut = fin - heures * 3600
+    return web.json_response({
+        "debut": debut, "fin": fin, "trou": TROU,
+        "mesures": h.extrait(debut, fin),
+        "bilan": h.bilan(debut, fin),
+        "jours": h.par_jour(debut, fin, requete.app[ZONE]),
+    })
+
+
 async def configurer(requete: web.Request) -> web.Response:
     await requete.app[MOTEUR].configurer(valider(await _corps(requete)))
     return web.json_response(_vue(requete.app))
@@ -172,11 +190,13 @@ def _fichier(nom: str):
     return servir
 
 
-def creer(liaison, stockage: Stockage, mot_de_passe: str, *, demo: bool = False,
+def creer(liaison, stockage: Stockage, historique_: Historique, mot_de_passe: str, *, demo: bool = False,
           fuseau: str = "Europe/Paris", periode: float = 5.0) -> web.Application:
     zone = ZoneInfo(fuseau)
     app = web.Application(middlewares=[garde], client_max_size=64 * 1024)
-    app[MOTEUR] = Moteur(liaison, stockage, lambda: datetime.now(zone).replace(tzinfo=None))
+    app[MOTEUR] = Moteur(liaison, stockage, lambda: datetime.now(zone).replace(tzinfo=None),
+                         historique=historique_)
+    app[ZONE] = zone
     # Changer le mot de passe ferme toutes les sessions.
     app[CLE] = hashlib.sha256((stockage.donnees["secret"] + mot_de_passe).encode()).digest()
     app[MOT_DE_PASSE] = mot_de_passe
@@ -194,12 +214,13 @@ def creer(liaison, stockage: Stockage, mot_de_passe: str, *, demo: bool = False,
 
     app.cleanup_ctx.append(cycle)
     app.router.add_get("/", _fichier("index.html"))
-    for nom in ("app.js", "style.css", "icone.svg", "manifest.webmanifest"):
+    for nom in ("app.js", "suivi.js", "style.css", "icone.svg", "manifest.webmanifest"):
         app.router.add_get(f"/{nom}", _fichier(nom))
     app.router.add_get("/sante", sante)
     app.router.add_post("/api/connexion", connexion)
     app.router.add_post("/api/deconnexion", deconnexion)
     app.router.add_get("/api/etat", lire)
+    app.router.add_get("/api/historique", historique)
     app.router.add_put("/api/config", configurer)
     app.router.add_post("/api/commande", commander)
     app.router.add_post("/api/acquitter", acquitter)
@@ -220,7 +241,8 @@ async def _depuis_environnement() -> web.Application:
         liaison = LiaisonDemo()
     else:
         raise ValueError("POELE_LIAISON : cloud, locale ou demo")
-    return creer(liaison, Stockage(env.get("POELE_DONNEES", "donnees")), mot_de_passe,
+    dossier = env.get("POELE_DONNEES", "donnees")
+    return creer(liaison, Stockage(dossier), Historique(dossier), mot_de_passe,
                  demo=mode == "demo", fuseau=env.get("POELE_FUSEAU", "Europe/Paris"))
 
 

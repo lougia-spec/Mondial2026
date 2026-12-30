@@ -1,3 +1,5 @@
+import { creerSuivi } from "./suivi.js";
+
 const $ = (s) => document.querySelector(s);
 const JOURS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
 const PUISSANCES = [["", "Auto"], ...[1, 2, 3, 4, 5].map((n) => [n, `Niveau ${n}`])];
@@ -319,7 +321,8 @@ function dessinerReglages() {
 }
 
 // ------------------------------------------------------------------ navigation
-const DESSINS = { poele: dessinerPoele, planning: dessinerPlanning, absence: dessinerAbsence, reglages: dessinerReglages };
+const suivi = creerSuivi({ el, api, degres, dire, racine: $("#v-suivi") });
+const DESSINS = { poele: dessinerPoele, planning: dessinerPlanning, suivi: suivi.ouvrir, absence: dessinerAbsence, reglages: dessinerReglages };
 
 function dessiner() {
   $("#demo").hidden = !vue.demo;
@@ -356,6 +359,7 @@ async function rafraichir() {
   if (!vue) return ouvrir();
   try {
     vue = await api("GET", "etat");
+    if (onglet === "suivi") suivi.actualiser();
     // Ne pas effacer une saisie en cours : seule la page du poêle se redessine.
     if (onglet === "poele" && !["SELECT", "INPUT"].includes(document.activeElement?.tagName)) dessinerPoele();
   } catch (e) {

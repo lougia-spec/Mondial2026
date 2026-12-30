@@ -5,6 +5,7 @@
   --trait: light-dark(#dbe0dc, #36403c); --creux: light-dark(#e9ece8, #2b3330);
   --braise: light-dark(#b84a12, #f5975a); --sur-braise: light-dark(#fff, #2a1206);
   --alerte: light-dark(#a11a2b, #ff9aa5); --fond-alerte: light-dark(#fbe6e8, #451d23);
+  --c-piece: light-dark(#2a78d6, #3987e5); --c-feu: light-dark(#b84a12, #d95926);
   font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 * { box-sizing: border-box; }
@@ -37,7 +38,7 @@ input[type=checkbox] { width: 24px; height: 24px; accent-color: var(--braise); f
 .actions .principal { flex: 1; }
 
 nav { position: fixed; inset: auto 0 0; z-index: 1; display: flex; justify-content: center; background: var(--carte); border-top: 1px solid var(--trait); padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); }
-nav button { flex: 1; max-width: 160px; background: none; color: var(--doux); padding-inline: 4px; }
+nav button { flex: 1 1 auto; max-width: 160px; background: none; color: var(--doux); padding-inline: 4px; font-size: .92rem; }
 nav button[aria-current] { color: var(--braise); font-weight: 600; background: var(--creux); }
 
 #connexion { min-height: 100vh; display: grid; place-content: center; }
@@ -58,6 +59,40 @@ nav button[aria-current] { color: var(--braise); font-weight: 600; background: v
 .piste span { position: absolute; inset-block: 0; background: var(--braise); color: var(--sur-braise); font-size: .78rem; display: grid; place-items: center; overflow: hidden; border-radius: 3px; }
 .piste i { position: absolute; inset-block: 0; width: 2px; background: var(--encre); }
 .heures { display: flex; justify-content: space-between; margin-left: 54px; font-size: .75rem; color: var(--doux); font-variant-numeric: tabular-nums; }
+
+.attente { opacity: .6; }
+.periodes { display: flex; gap: 8px; margin-bottom: 14px; }
+.periodes button { flex: 1; padding-inline: 6px; }
+.periodes [aria-pressed=true] { background: var(--encre); color: var(--fond); }
+.chiffres { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 14px; }
+.chiffres span { display: block; }
+.chiffres strong { font-size: 1.25rem; font-weight: 600; }
+.legende { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: .88rem; color: var(--doux); margin-bottom: 8px; }
+.legende i, .bulle i { display: inline-block; vertical-align: middle; width: 16px; margin-right: 6px; }
+i.piece { border-top: 2px solid var(--c-piece); }
+i.consigne { border-top: 2px dashed var(--doux); }
+i:is(.chauffe, .allumage, .alarme, .arret) { height: 10px; border-radius: 2px; background: var(--creux); }
+i.chauffe { background: var(--c-feu); }
+i.allumage { background: color-mix(in srgb, var(--c-feu) 45%, var(--carte)); }
+i.alarme { background: var(--alerte); }
+.graphe { position: relative; margin-inline: -6px; }
+.graphe svg { display: block; touch-action: pan-y; }
+.graphe text { fill: var(--doux); font-size: 12px; font-variant-numeric: tabular-nums; }
+.graphe path { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.graphe path.piece { stroke: var(--c-piece); stroke-width: 2; }
+.graphe path.consigne { stroke: var(--doux); stroke-width: 1.5; stroke-dasharray: 6 4; stroke-linecap: butt; }
+.graphe .grille { stroke: var(--trait); }
+.graphe .fond-bande { fill: var(--creux); }
+.graphe rect.chauffe { fill: var(--c-feu); }
+.graphe rect.allumage { fill: color-mix(in srgb, var(--c-feu) 45%, var(--carte)); }
+.graphe rect.alarme { fill: var(--alerte); }
+.graphe .curseur { stroke: var(--doux); }
+.graphe .point { fill: var(--c-piece); stroke: var(--carte); stroke-width: 2; }
+.bulle { position: absolute; top: 0; pointer-events: none; white-space: nowrap; background: var(--carte); border-radius: 10px; padding: 8px 12px; box-shadow: 0 2px 12px rgb(0 0 0 / .25); font-size: .9rem; }
+summary { cursor: pointer; min-height: 28px; }
+table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: .9rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 7px 6px 7px 0; border-top: 1px solid var(--trait); }
+th { border-top: 0; color: var(--doux); font-weight: 500; }
 
 dialog { border: 0; border-radius: 16px; padding: 20px; width: min(560px, calc(100vw - 24px)); max-height: 90vh; background: var(--fond); color: var(--encre); }
 dialog::backdrop { background: rgb(0 0 0 / .5); }

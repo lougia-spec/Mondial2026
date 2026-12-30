@@ -5,6 +5,7 @@ y compris hors de chez soi.
 
 - Planning par jour, autant de plages que voulu : température, puissance (auto ou 1 à 5), ventilation.
 - Absence : poêle éteint ou température réduite jusqu'à la date de retour.
+- Suivi : courbes de la température et de la consigne, périodes de marche, bilan par jour (90 jours conservés).
 - Commande directe, valable jusqu'au prochain changement du planning.
 - Chaque ordre est vérifié dans l'état renvoyé par le poêle, avec trois essais au plus. Tout est noté dans un journal.
 
@@ -86,5 +87,5 @@ pip install -r requirements-dev.txt && python -m pytest
 ```
 
 `protocole.py` (trames), `liaison.py` (connexions), `planning.py` (calcul), `moteur.py` (application et vérification),
-`serveur.py` (web). `socketio_client.py` vient de [Alardware/mcz-maestro](https://github.com/Alardware/mcz-maestro)
+`historique.py` (mesures), `serveur.py` (web). `socketio_client.py` vient de [Alardware/mcz-maestro](https://github.com/Alardware/mcz-maestro)
 (MIT), dont le code a aussi servi de documentation du protocole.
