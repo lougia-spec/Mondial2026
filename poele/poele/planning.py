@@ -11,6 +11,8 @@ from dataclasses import asdict, dataclass
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
+from .protocole import MODES
+
 TEMP_MIN, TEMP_MAX = 5.0, 30.0
 DUREE_MIN = 30  # minutes : un cycle allumage + extinction plus court use le poêle
 PLAGES_MAX = 12
@@ -31,10 +33,11 @@ class Invalide(ValueError):
 
 @dataclass(frozen=True)
 class Cible:
-    """Ce que le poêle doit faire. puissance None = auto, ventilation None = inchangée."""
+    """Ce que le poêle doit faire. La puissance ne sert qu'en mode manuel ; ventilation None = inchangée."""
 
     marche: bool
     temp: float | None = None
+    mode: str = "dynamic"
     puissance: int | None = None
     ventilation: int | None = None
     eco: bool | None = None
@@ -96,6 +99,21 @@ def _repli(v: Any) -> dict:
     return {"type": v["type"], "temp": valider_temp(v.get("temp"))}
 
 
+def valider_mode(v: dict, *, power: bool = False) -> dict:
+    """Mode, puissance et ventilation. Sans mode (ancien format), il se déduit de la puissance."""
+    puissance = valider_niveau(v.get("puissance"), 1, 5, "Puissance")
+    ventilation = valider_niveau(v.get("ventilation"), 0, 6, "Ventilation")
+    mode = v.get("mode", "manuel" if puissance else "dynamic")
+    if not isinstance(mode, str) or mode not in MODES or (mode == "power" and not power):
+        raise Invalide("Mode inconnu.")
+    return {
+        "mode": mode,
+        "puissance": (puissance or 3) if mode == "manuel" else None,
+        # Les autres modes règlent eux-mêmes les ventilateurs.
+        "ventilation": ventilation if mode in ("manuel", "dynamic") else None,
+    }
+
+
 def _minutes(t: time) -> int:
     return t.hour * 60 + t.minute
 
@@ -111,8 +129,7 @@ def _plage(v: Any) -> dict:
         "debut": debut.strftime("%H:%M"),
         "fin": fin.strftime("%H:%M"),
         "temp": valider_temp(v.get("temp")),
-        "puissance": valider_niveau(v.get("puissance"), 1, 5, "Puissance"),
-        "ventilation": valider_niveau(v.get("ventilation"), 0, 6, "Ventilation"),
+        **valider_mode(v),
     }
 
 
@@ -221,8 +238,8 @@ def calculer(config: dict, maintenant: datetime) -> Moment | None:
     for debut, fin, p in occurrences:
         if debut <= maintenant < fin:
             cible = _avec_cle(
-                f"plage {debut}", marche=True, temp=p["temp"], puissance=p["puissance"],
-                ventilation=p["ventilation"], eco=eco, libelle=f"Plage {p['debut']} – {p['fin']}",
+                f"plage {debut}", marche=True, temp=p["temp"], **valider_mode(p), eco=eco,
+                libelle=f"Plage {p['debut']} – {p['fin']}",
             )
             return Moment(cible, min([fin, *futurs]))
     precedente = max(f for _, f, _ in occurrences if f <= maintenant)

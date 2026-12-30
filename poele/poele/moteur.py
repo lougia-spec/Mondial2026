@@ -18,7 +18,7 @@ from typing import Any
 from . import protocole as mcz
 from .historique import Historique
 from .liaison import NonConnecte
-from .planning import Cible, Moment, calculer
+from .planning import Cible, Moment, calculer, valider_mode
 from .stockage import Stockage
 
 _LOG = logging.getLogger(__name__)
@@ -55,7 +55,8 @@ class Moteur:
         self._alarme: int | None = None
         self._surchauffe_a = float("-inf")
         active = stockage.donnees["active"]
-        self._active = Cible(**active) if active else None
+        self._active = Cible(**{**active, **valider_mode(active, power=True)}) if active else None
+        self._apres_power = False
 
     # -------------------------------------------------------------- accès
     @property
@@ -147,6 +148,7 @@ class Moteur:
 
     def _lancer(self, cible: Cible) -> None:
         self.travail = Travail(cible)
+        self._apres_power = False
         self._active = cible
         self.stockage.donnees["active"] = asdict(cible)
         self.stockage.enregistrer()
@@ -166,6 +168,10 @@ class Moteur:
         # manuel : on remet les réglages demandés.
         if self._en_allumage and etat.etabli and not self.travail and self._active and self._active.marche:
             self.travail = Travail(self._active)
+        # Power s'arrête tout seul après 20 minutes : on revient alors en Dynamic.
+        if self._apres_power and etat.etabli and etat.mode != "power" and not self.travail:
+            self._apres_power = False
+            self.travail = Travail(self._active)
         self._en_allumage = etat.allumage
 
     def _trop_chaud(self, etat: mcz.Etat) -> bool:
@@ -173,11 +179,12 @@ class Moteur:
 
     async def _surchauffe(self, etat: mcz.Etat) -> None:
         """En manuel le poêle ne s'arrête pas à la consigne : on repasse en auto."""
-        if etat.etabli and etat.auto is False and not etat.profil_special and self._trop_chaud(etat):
+        if etat.etabli and etat.mode in ("manuel", "power") and self._trop_chaud(etat):
             if self._mono() - self._surchauffe_a >= DELAI_SURCHAUFFE:
                 self._surchauffe_a = self._mono()
-                await self.liaison.envoyer(mcz.cmd_auto(True))
-                self.noter(f"Pièce à {etat.ambiante:g} °C : retour en puissance auto", True)
+                for commande in mcz.cmds_mode("dynamic"):
+                    await self.liaison.envoyer(commande)
+                self.noter(f"Pièce à {etat.ambiante:g} °C : retour en mode Dynamic", True)
 
     async def _avancer(self, t: Travail, etat: mcz.Etat) -> None:
         c = t.cible
@@ -207,16 +214,14 @@ class Moteur:
         if not etat.etabli:
             return  # allumage, extinction ou diagnostic en cours : patienter
 
-        auto = c.puissance is None or self._trop_chaud(etat)
+        mode = "dynamic" if c.mode in ("manuel", "power") and self._trop_chaud(etat) else c.mode
         commandes = []
         if etat.chrono:
             commandes.append(mcz.cmd_chrono(False))
-        if etat.consigne != c.temp:
+        if etat.mode != mode:  # avant la consigne : un mode peut apporter la sienne
+            commandes += mcz.cmds_mode(mode)
+        if etat.consigne != c.temp and etat.mode != "power":
             commandes.append(mcz.cmd_consigne(c.temp))
-        if etat.profil_special:
-            commandes.append(mcz.cmd_profil(auto))
-        elif etat.auto != auto:
-            commandes.append(mcz.cmd_auto(auto))
         if c.eco is not None and etat.eco != c.eco:
             commandes.append(mcz.cmd_eco(c.eco))
         if commandes:
@@ -225,12 +230,15 @@ class Moteur:
         if not t.complements:
             # Envoyés une fois le bon mode en place ; la valeur relue suit le
             # régime réel et ne permet pas de vérifier la demande.
-            if not auto:
+            if mode == "manuel":
                 await self.liaison.envoyer(mcz.cmd_puissance(c.puissance))
             if c.ventilation is not None:
                 await self.liaison.envoyer(mcz.cmd_ventilation(c.ventilation))
             t.complements = True
-        regime = "puissance auto" if auto else f"puissance {c.puissance}"
+        if mode == "power":
+            self._active = replace(c, mode="dynamic")
+            self._apres_power = True
+        regime = f"mode {mcz.MODES[mode]}" + (f", puissance {c.puissance}" if mode == "manuel" else "")
         self._finir(f"{c.libelle} : {c.temp:g} °C, {regime}")
 
     async def _essayer(self, t: Travail, quoi: str, commandes: list[str]) -> None:

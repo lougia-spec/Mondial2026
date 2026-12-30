@@ -19,7 +19,7 @@ from aiohttp import web
 from .historique import TROU, Historique
 from .liaison import URL_LOCALE, LiaisonCloud, LiaisonDemo, LiaisonLocale, NonConnecte, normaliser
 from .moteur import Moteur
-from .planning import Cible, Invalide, calculer, valider, valider_niveau, valider_temp
+from .planning import Cible, Invalide, calculer, valider, valider_mode, valider_temp
 from .stockage import Stockage
 
 WEB = Path(__file__).parent / "web"
@@ -106,7 +106,7 @@ def _iso(instant: datetime | None) -> str | None:
 
 
 def _resume(cible: Cible) -> dict:
-    return {"libelle": cible.libelle, "marche": cible.marche, "temp": cible.temp,
+    return {"libelle": cible.libelle, "marche": cible.marche, "temp": cible.temp, "mode": cible.mode,
             "puissance": cible.puissance, "ventilation": cible.ventilation}
 
 
@@ -116,10 +116,11 @@ def _vue(app: web.Application) -> dict:
     suivant = calculer(m.config, moment.prochain) if moment and moment.prochain else None
     return {
         "demo": app[DEMO],
+        "liaison": "silence" if m.liaison.connecte else "erreur" if m.liaison.erreur else "connexion",
         "poele": etat and {
             "libelle": etat.libelle, "marche": etat.marche, "allumage": etat.allumage,
             "extinction": etat.extinction, "alarme": etat.alarme, "ambiante": etat.ambiante,
-            "consigne": etat.consigne, "profil": etat.profil_special, "auto": etat.auto, "puissance": etat.puissance,
+            "consigne": etat.consigne, "mode": etat.mode, "puissance": etat.puissance,
             "ventilation": etat.ventilation, "eco": etat.eco,
         },
         "en_cours": _resume(m.travail.cible) if m.travail else None,
@@ -165,8 +166,7 @@ async def commander(requete: web.Request) -> web.Response:
     elif corps.get("marche") is True:
         cible = Cible(
             marche=True, temp=valider_temp(corps.get("temp")),
-            puissance=valider_niveau(corps.get("puissance"), 1, 5, "Puissance"),
-            ventilation=valider_niveau(corps.get("ventilation"), 0, 6, "Ventilation"),
+            **valider_mode(corps, power=True),
         )
     else:
         raise Invalide("Format incorrect.")

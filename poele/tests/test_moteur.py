@@ -11,7 +11,7 @@ from poele.stockage import Stockage
 
 from .test_planning import a, config, plage, semaine
 
-BASE = dict(code=0, ventilation=6, ambiante=18.0, auto=True, eco=False, chrono=False, consigne=19.0, puissance=None)
+BASE = dict(code=0, ventilation=6, ambiante=18.0, auto=True, eco=False, chrono=False, consigne=19.0, puissance=None, profil=1)
 
 
 class FauxPoele:
@@ -35,7 +35,7 @@ class FauxPoele:
         elif p in (40, 41, 1111):
             self.v[{40: "auto", 41: "eco", 1111: "chrono"}[p]] = bool(n)
         elif p == 149:
-            self.v["profil"], self.v["auto"] = n, n == 1
+            self.v["profil"] = n
         elif p == 42:
             self.v["consigne"] = n / 2
 
@@ -91,7 +91,7 @@ def test_cycle_complet(banc):
     assert b.prises() == []  # patiente pendant l'allumage
     b.mettre(code=13, auto=True)
     b.passer(30)
-    assert b.prises() == [(40, 0), (36, 3), (37, 4)]
+    assert b.prises() == [(149, 0), (40, 0), (36, 3), (37, 4)]
     b.passer(3600)
     assert b.prises() == []
     b.passer(2 * 3600)
@@ -169,7 +169,7 @@ def test_reglages_remis_apres_un_redemarrage_eco(banc):
     b.passer(60)
     b.mettre(code=13, auto=False, eco=False)
     b.passer(60)
-    assert b.prises() == [(40, 1), (41, 1)]
+    assert b.prises() == [(40, 1), (149, 1), (41, 1)]
 
 
 def test_surchauffe_en_manuel(banc):
@@ -179,7 +179,7 @@ def test_surchauffe_en_manuel(banc):
     b.prises()
     b.mettre(ambiante=26.0)
     b.passer(600)
-    assert b.prises() == [(40, 1)]
+    assert b.prises() == [(40, 1), (149, 1)]
 
 
 def test_nouvelle_consigne_pendant_l_allumage(banc):
@@ -198,14 +198,28 @@ def test_nouvelle_consigne_pendant_l_allumage(banc):
         assert not b.journal[0]["probleme"]
 
 
-def test_quitte_le_mode_confort(banc):
-    for puissance, attendu in ((None, 1), (3, 0)):
-        b = banc(a(6), jours=semaine(j0=[plage("06:00", "09:00", 21, puissance=puissance)]))
-        b.stockage.donnees["cle"] = None
-        b.mettre(code=13, profil=3, auto=True)
-        b.passer(60)
-        assert (149, attendu) in b.prises()
-        assert b.m.travail is None and not b.journal[0]["probleme"]
+@pytest.mark.parametrize("mode, attendu", [
+    ("dynamic", [(40, 1), (149, 1)]), ("confort", [(40, 1), (149, 3)]),
+    ("nuit", [(40, 1), (149, 2)]), ("manuel", [(149, 0), (40, 0), (36, 3)]),
+])
+def test_modes(banc, mode, attendu):
+    b = banc(a(6), jours=semaine(j0=[plage("06:00", "09:00", 19, mode=mode)]))
+    b.mettre(code=13, profil=2 if mode != "nuit" else 3)
+    b.passer(120)
+    assert b.prises() == attendu
+    assert b.poele.etat.mode == mode and b.m.travail is None and not b.journal[0]["probleme"]
+
+
+def test_power_puis_retour_en_dynamic(banc):
+    b = banc(a(12), actif=False)
+    b.mettre(code=13)
+    b.passer(10)
+    asyncio.run(b.m.commander(Cible(marche=True, temp=19.0, mode="power")))
+    b.passer(1200)
+    assert b.prises() == [(40, 1), (149, 4)]
+    b.mettre(auto=False, profil=0)  # fin des 20 minutes
+    b.passer(60)
+    assert b.prises() == [(40, 1), (149, 1)]
 
 
 def test_chrono_interne_coupe(banc):

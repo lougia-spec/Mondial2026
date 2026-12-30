@@ -27,6 +27,9 @@ ETATS = {
     66: "A12 : contrôle du motoréducteur", 67: "A17 : vis bloquée", 69: "Attente alarmes de sécurité",
 }
 
+MODES = {"dynamic": "Dynamic", "confort": "Comfort", "nuit": "Overnight", "manuel": "Manual", "power": "Power"}
+_PROFILS = {"manuel": 0, "dynamic": 1, "nuit": 2, "confort": 3, "power": 4}
+
 _ALLUMAGE = frozenset(range(1, 11))
 _EN_ROUTE = frozenset({*range(11, 16), 31, 42, 43, 44, 45, 46, 49})
 _ALARMES = frozenset({*range(50, 68), 69})
@@ -45,9 +48,14 @@ class Etat:
     profil: int | None = None
 
     @property
-    def profil_special(self) -> str | None:
-        """Mode Nuit ou Confort de l'appli MCZ. Les autres valeurs varient selon les modèles."""
-        return {2: "Nuit", 3: "Confort"}.get(self.profil)
+    def mode(self) -> str | None:
+        """Mode de l'appli MCZ : régulation active + numéro de profil (parfois majoré de 10)."""
+        if self.auto is None:
+            return None
+        if not self.auto:
+            return "manuel"
+        profil = (self.profil or 0) % 10
+        return next((m for m, n in _PROFILS.items() if n == profil and n > 1), "dynamic")
 
     @property
     def libelle(self) -> str:
@@ -132,13 +140,10 @@ def cmd_ventilation(vitesse: int) -> str:
     return _ecrire(37, vitesse)
 
 
-def cmd_auto(on: bool) -> str:
-    return _ecrire(40, int(on))
-
-
-def cmd_profil(auto: bool) -> str:
-    """Quitte le mode Nuit ou Confort : 1 = Dynamic, 0 = Manuel."""
-    return _ecrire(149, int(auto))
+def cmds_mode(mode: str) -> list[str]:
+    """Change de mode, dans le même ordre que l'appli MCZ."""
+    profil = _ecrire(149, _PROFILS[mode])
+    return [profil, _ecrire(40, 0)] if mode == "manuel" else [_ecrire(40, 1), profil]
 
 
 def cmd_eco(on: bool) -> str:

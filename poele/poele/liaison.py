@@ -98,8 +98,8 @@ class _Liaison:
     """Session permanente : reconnexion, relève régulière de l'état, commandes espacées."""
 
     def __init__(
-        self, *, intervalle: float = 30.0, silence_max: float = 300.0,
-        attente: tuple[float, float] = (5.0, 300.0), espacement: float = 1.0,
+        self, *, intervalle: float = 30.0, silence_max: float = 120.0,
+        attente: tuple[float, float] = (5.0, 60.0), espacement: float = 1.0,
     ) -> None:
         self._intervalle = intervalle
         self._silence_max = silence_max
@@ -111,6 +111,7 @@ class _Liaison:
         self._rappel: asyncio.Task | None = None
         self.etat: Etat | None = None
         self.recu_a = 0.0  # time.monotonic()
+        self.erreur = False  # la dernière tentative de connexion a échoué
 
     async def _ouvrir(self, session: aiohttp.ClientSession) -> _Session:
         raise NotImplementedError
@@ -137,6 +138,7 @@ class _Liaison:
                 debut = time.monotonic()
                 try:
                     client = self._client = await self._ouvrir(session)
+                    self.erreur = False
                     while client.connected:
                         await self._emettre(DEMANDE_ETAT)
                         await asyncio.sleep(self._intervalle)
@@ -146,6 +148,7 @@ class _Liaison:
                         if self.recu_a > debut:
                             attente = self._attente[0]
                 except (SocketIOError, NonConnecte, aiohttp.ClientError, TimeoutError) as err:
+                    self.erreur = True
                     _LOG.warning("Liaison avec le poêle : %r", err)
                 finally:
                     self._client = None
@@ -218,11 +221,13 @@ class LiaisonDemo:
     """Poêle simulé, en accéléré : s'allume en 40 s, s'éteint en 20 s."""
 
     connecte = True
+    erreur = False
 
     def __init__(self) -> None:
         self._v = dict(code=0, ventilation=6, ambiante=18.0, auto=True, eco=False, chrono=False,
                        consigne=19.0, puissance=None, profil=1)
         self._manuel = 3
+        self._profil_a = 0.0
         self._depuis = time.monotonic()
         self._temp = 18.0
         self._tache: asyncio.Task | None = None
@@ -261,6 +266,8 @@ class LiaisonDemo:
             self._temp += 0.01 * v["puissance"]
         else:
             v["puissance"] = None
+        if v["profil"] == 4 and time.monotonic() - self._profil_a > 30:
+            v["profil"], v["auto"] = 0, False  # fin du mode Power
         self._temp -= 0.002 * (self._temp - 12)
         v["ambiante"] = round(self._temp * 2) / 2
         self._publier()
@@ -282,7 +289,7 @@ class LiaisonDemo:
         elif p in (40, 41, 1111):
             v[{40: "auto", 41: "eco", 1111: "chrono"}[p]] = bool(n)
         elif p == 149:
-            v["profil"], v["auto"] = n, n == 1
+            v["profil"], self._profil_a = n, time.monotonic()
         elif p == 1 and v["code"] >= 50:
             v["code"] = 0
         self._avancer()

@@ -3,7 +3,7 @@
 Appli web pour programmer un poêle MCZ **Maestro de première génération** (ancienne appli « MCZ Maestro »),
 y compris hors de chez soi.
 
-- Planning par jour, autant de plages que voulu : température, puissance (auto ou 1 à 5), ventilation.
+- Planning par jour, autant de plages que voulu : température, mode (Dynamic, Comfort, Overnight, Manual), puissance, ventilation.
 - Absence : poêle éteint ou température réduite jusqu'à la date de retour.
 - Suivi : courbes de la température et de la consigne, périodes de marche, bilan par jour (90 jours conservés).
 - Commande directe, valable jusqu'au prochain changement du planning.
@@ -73,7 +73,8 @@ le fichier `.env` est ignoré par git.
 
 ## Bon à savoir
 
-- Les modes « Comfort » et « Overnight » sont affichés, mais le planning les remplace par la puissance auto ou manuelle.
+- Mêmes modes que l'appli MCZ : Dynamic, Comfort, Overnight, Manual et, en commande directe seulement, Power. Après Power (20 min), le
+  poêle est remis en Dynamic.
 - Le planning coupe la programmation interne du poêle (« Chrono ») pour éviter que les deux se contredisent.
 - En alarme, le poêle n'est jamais rallumé automatiquement. Après acquittement, le planning attend la plage suivante.
 - Désactiver le planning laisse le poêle dans son état actuel.

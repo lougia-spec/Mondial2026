@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from dataclasses import replace
 
 from aiohttp import CookieJar, web
 from aiohttp.test_utils import TestClient, TestServer
@@ -26,6 +27,9 @@ async def attendre(condition):
 def test_trame():
     e = lire_etat(TRAME)
     assert (e.libelle, e.ambiante, e.consigne, e.puissance, e.auto) == ("Puissance 3", 18.5, 19, 3, True)
+    assert [replace(e, profil=n, auto=x).mode for n, x in
+            ((13, True), (3, True), (11, True), (0, False), (4, True), (None, None))] == [
+                "confort", "confort", "dynamic", "manuel", "power", None]
     assert lire_etat("00|1") is None and lire_etat("01|zz") is None and lire_etat("") is None
     assert normaliser("ab 123456", "aa:bb:cc:dd:ee:ff") == ("AB123456", "AABBCCDDEEFF")
 

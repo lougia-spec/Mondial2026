@@ -2,7 +2,10 @@ import { creerSuivi } from "./suivi.js";
 
 const $ = (s) => document.querySelector(s);
 const JOURS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
-const PUISSANCES = [["", "Auto"], ...[1, 2, 3, 4, 5].map((n) => [n, `Niveau ${n}`])];
+const MODES = [["dynamic", "Dynamic : automatique"], ["confort", "Comfort : chaleur douce"], ["nuit", "Overnight : nuit, silencieux"],
+  ["manuel", "Manual : puissance fixe"]];
+const POWER = ["power", "Power : à fond 20 min"];
+const PUISSANCES = [...[1, 2, 3, 4, 5].map((n) => [n, `Niveau ${n}`])];
 const VENTILATIONS = [["", "Inchangée"], [6, "Auto"], [0, "Arrêtée"], ...[1, 2, 3, 4, 5].map((n) => [n, `Vitesse ${n}`])];
 const REPLIS = [["eteint", "Éteint"], ["reduit", "Température réduite"]];
 
@@ -83,15 +86,36 @@ const enregistrer = (config, succes = "Enregistré") => agir(api("PUT", "config"
 
 // ------------------------------------------------------------------ poêle
 const decrire = (c) =>
-  !c.marche ? "éteint" : `${degres(c.temp)}, puissance ${c.puissance ? c.puissance : "auto"}`;
+  !c.marche ? "éteint" : `${degres(c.temp)}, mode ${nomMode(c.mode)}${c.puissance && c.mode === "manuel" ? `, puissance ${c.puissance}` : ""}`;
+const nomMode = (m) => ([...MODES, POWER].find(([v]) => v === m)?.[1] ?? "inconnu").split(" :")[0];
+const LIAISONS = {
+  connexion: "Connexion au poêle en cours. Cela prend en général moins d'une minute.",
+  erreur: "Le service MCZ est injoignable. Vérifiez la connexion Internet de l'appareil où tourne l'appli. Nouvel essai automatique.",
+  silence: "Le service MCZ répond, mais pas encore le poêle. Si cela dure plus de deux minutes, vérifiez que le poêle est sous tension et que la box fonctionne, puis le numéro de série et l'adresse MAC.",
+};
+
+/** Listes Mode, Puissance et Ventilation : seules celles qui servent au mode choisi sont visibles. */
+function champsMode(o, modes, changer) {
+  const puissance = el("label", {}, "Puissance", choix(PUISSANCES, o.puissance ?? 3, { onchange: (e) => changer({ puissance: Number(e.target.value) }) }));
+  const ventilation = el("label", {}, "Ventilation", choix(VENTILATIONS, o.ventilation, { onchange: (e) => changer({ ventilation: nombre(e.target.value) }) }));
+  const adapter = () => {
+    puissance.hidden = o.mode !== "manuel";
+    ventilation.hidden = !["manuel", "dynamic"].includes(o.mode);
+  };
+  const mode = el("label", { className: "mode" }, "Mode", choix(modes, o.mode, { onchange: (e) => {
+    changer({ mode: e.target.value, puissance: e.target.value === "manuel" ? o.puissance ?? 3 : null });
+    adapter();
+  } }));
+  adapter();
+  return [mode, puissance, ventilation];
+}
 
 function dessinerPoele() {
   const p = vue.poele, pl = vue.planning;
   const blocs = [el("h1", {}, "Mon poêle")];
 
   if (!p) {
-    blocs.push(el("p", { className: "bandeau alerte" },
-      "Le poêle ne répond pas. Vérifiez qu'il est sous tension et connecté. Le planning reprendra dès son retour."));
+    blocs.push(el("p", { className: `bandeau${vue.liaison === "connexion" ? "" : " alerte"}` }, LIAISONS[vue.liaison]));
   } else {
     if (p.alarme) {
       blocs.push(el("div", { className: "bandeau alerte" },
@@ -103,7 +127,7 @@ function dessinerPoele() {
         el("strong", {}, degres(p.ambiante)),
         el("span", { className: `etat${p.marche ? " chaud" : ""}` }, p.libelle)),
       el("p", { className: "doux" },
-        `Demandé : ${degres(p.consigne)}, ${p.profil ? `mode ${p.profil}` : `puissance ${p.auto ? "auto" : "manuelle"}`}`),
+        `Demandé : ${degres(p.consigne)}, mode ${nomMode(p.mode)}`),
       vue.en_cours && el("p", { className: "bandeau" }, `Demande en cours : ${decrire(vue.en_cours)}. ${p.allumage ? "Elle sera confirmée à la fin de l'allumage, qui peut durer plusieurs minutes." : "En attente de la réponse du poêle."}`)));
   }
 
@@ -125,8 +149,9 @@ function dessinerPoele() {
 }
 
 function commandeDirecte(p) {
-  const demande = vue.en_cours?.marche ? vue.en_cours : { temp: p.consigne ?? 20, puissance: null, ventilation: null };
-  const b = brouillon ?? { temp: Math.min(30, Math.max(5, demande.temp)), puissance: demande.puissance, ventilation: demande.ventilation };
+  const demande = vue.en_cours?.marche ? vue.en_cours : {
+    temp: p.consigne ?? 20, mode: !p.mode || p.mode === "power" ? "dynamic" : p.mode, puissance: p.puissance, ventilation: null };
+  const b = brouillon ?? { temp: Math.min(30, Math.max(5, demande.temp)), mode: demande.mode, puissance: demande.mode === "manuel" ? demande.puissance ?? 3 : null, ventilation: demande.ventilation };
   const modifier = (champs) => { brouillon = Object.assign(b, champs); };
   const affiche = el("output", {}, degres(b.temp));
   const bouger = (d) => () => {
@@ -144,10 +169,7 @@ function commandeDirecte(p) {
       el("div", { className: "pas" },
         el("button", { onclick: bouger(-0.5), "aria-label": "Baisser" }, "−"), affiche,
         el("button", { onclick: bouger(0.5), "aria-label": "Monter" }, "+"))),
-    el("label", {}, "Puissance",
-      choix(PUISSANCES, b.puissance, { onchange: (e) => modifier({ puissance: nombre(e.target.value) }) })),
-    el("label", {}, "Ventilation",
-      choix(VENTILATIONS, b.ventilation, { onchange: (e) => modifier({ ventilation: nombre(e.target.value) }) })),
+    champsMode(b, [...MODES, POWER], modifier),
     el("div", { className: "actions" },
       el("button", { className: "principal", disabled: p.alarme, onclick: () => envoyer({ marche: true, ...b }, "Demande envoyée") },
         p.marche ? "Appliquer" : "Allumer"),
@@ -237,14 +259,13 @@ function editerJour(j) {
       el("label", {}, "Début", el("input", { type: "time", value: p.debut, required: true, oninput: (e) => (p.debut = e.target.value) })),
       el("label", {}, "Fin", el("input", { type: "time", value: p.fin, required: true, oninput: (e) => (p.fin = e.target.value) })),
       el("label", {}, "Température (°C)", Object.assign(champTemp(p.temp), { oninput: (e) => (p.temp = Number(e.target.value)) })),
-      el("label", {}, "Puissance", choix(PUISSANCES, p.puissance, { onchange: (e) => (p.puissance = nombre(e.target.value)) })),
-      el("label", {}, "Ventilation", choix(VENTILATIONS, p.ventilation, { onchange: (e) => (p.ventilation = nombre(e.target.value)) })),
+      champsMode(p, MODES, (champs) => Object.assign(p, champs)),
       el("button", { type: "button", className: "discret", onclick: () => { plages.splice(i, 1); redessiner(); } }, "Supprimer"))));
     if (!plages.length) liste.append(el("p", { className: "doux" }, "Aucune plage ce jour-là."));
   };
   const ajouter = () => {
     const [debut, fin] = plages.length ? ["17:00", "22:00"] : ["06:30", "08:30"];
-    plages.push({ debut, fin, temp: 20, puissance: null, ventilation: null });
+    plages.push({ debut, fin, temp: 20, mode: "dynamic", puissance: null, ventilation: null });
     redessiner();
   };
   const copies = JOURS.map((nom, k) => (k === j ? null : [k, el("input", { type: "checkbox" }), nom])).filter(Boolean);
@@ -259,7 +280,7 @@ function editerJour(j) {
     },
   }, el("h1", {}, JOURS[j]), liste,
   el("button", { type: "button", onclick: ajouter }, "Ajouter une plage"),
-  el("p", { className: "doux" }, "Une fin plus tôt que le début se termine le lendemain. En puissance manuelle, le poêle garde ce niveau même si la température est atteinte."),
+  el("p", { className: "doux" }, "Une fin plus tôt que le début se termine le lendemain. En mode Manual, le poêle garde sa puissance même si la température est atteinte."),
   el("fieldset", { className: "copie" }, el("legend", {}, "Copier aussi sur"), copies.map(([, x, nom]) => el("label", {}, x, nom.slice(0, 3)))),
   el("p", { id: "erreur-jour", className: "probleme", role: "alert" }),
   el("div", { className: "actions" },
@@ -308,7 +329,7 @@ function dessinerReglages() {
         enregistrer({ ...copie(vue.config), temp_max: Number(max.value), eco: eco.value === "" ? null : eco.value === "1" });
       },
     }, el("label", {}, "Température maximale (°C)", max),
-    el("p", { className: "doux" }, "Au-delà, une puissance manuelle repasse en auto."),
+    el("p", { className: "doux" }, "Au-delà, les modes Manual et Power repassent en Dynamic."),
     el("label", {}, "Eco Stop", eco),
     el("p", { className: "doux" }, "Activé, le poêle s'éteint quand la température est atteinte et se rallume seul. Désactivé, il reste au ralenti."),
     el("div", { className: "actions" }, el("button", { className: "principal" }, "Enregistrer"))),

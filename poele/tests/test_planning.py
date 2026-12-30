@@ -60,6 +60,18 @@ def test_absence_et_repli():
     assert not calculer(c, a(17, jour=2)).cible.marche
 
 
+def test_modes_et_ancien_format():
+    c = config(jours=semaine(j0=[plage("06:00", "09:00", puissance=2), plage("10:00", "12:00", ventilation=4),
+                                 plage("13:00", "15:00", mode="confort", puissance=2, ventilation=4)]))
+    assert [(p["mode"], p["puissance"], p["ventilation"]) for p in c["jours"][0]] == [
+        ("manuel", 2, None), ("dynamic", None, 4), ("confort", None, None)]
+    del c["jours"][0][0]["mode"]  # réglages enregistrés par une ancienne version
+    assert calculer(c, a(7)).cible.mode == "manuel"
+    for mode in ("power", "turbo", 3, []):
+        with pytest.raises(Invalide):
+            config(jours=semaine(j0=[plage("06:00", "09:00", mode=mode)]))
+
+
 def test_rien_a_dire():
     assert calculer(config(), a(7)) is None
     assert calculer(config(actif=False, jours=semaine(j0=[plage("06:00", "09:00")])), a(7)) is None

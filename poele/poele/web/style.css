@@ -99,6 +99,7 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 .plage { background: var(--carte); border-radius: 12px; padding: 14px; margin-bottom: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .plage label { display: grid; justify-content: stretch; gap: 4px; margin: 0; font-size: .88rem; }
 .plage input, .plage select { width: 100%; }
+.plage .mode { grid-column: 1 / -1; }
 .plage button { justify-self: start; }
 .copie { display: flex; flex-wrap: wrap; gap: 8px; border: 0; padding: 0; margin: 16px 0 0; }
 .copie legend { margin-bottom: 8px; font-weight: 600; }
