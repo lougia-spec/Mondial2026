@@ -34,6 +34,8 @@ class FauxPoele:
             self.v["code"] = 1 if n == 1 else 40
         elif p in (40, 41, 1111):
             self.v[{40: "auto", 41: "eco", 1111: "chrono"}[p]] = bool(n)
+        elif p == 149:
+            self.v["profil"], self.v["auto"] = n, n == 1
         elif p == 42:
             self.v["consigne"] = n / 2
 
@@ -178,6 +180,16 @@ def test_surchauffe_en_manuel(banc):
     b.mettre(ambiante=26.0)
     b.passer(600)
     assert b.prises() == [(40, 1)]
+
+
+def test_quitte_le_mode_confort(banc):
+    for puissance, attendu in ((None, 1), (3, 0)):
+        b = banc(a(6), jours=semaine(j0=[plage("06:00", "09:00", 21, puissance=puissance)]))
+        b.stockage.donnees["cle"] = None
+        b.mettre(code=13, profil=3, auto=True)
+        b.passer(60)
+        assert (149, attendu) in b.prises()
+        assert b.m.travail is None and not b.journal[0]["probleme"]
 
 
 def test_chrono_interne_coupe(banc):

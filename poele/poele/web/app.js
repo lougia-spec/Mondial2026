@@ -101,7 +101,7 @@ function dessinerPoele() {
         el("strong", {}, degres(p.ambiante)),
         el("span", { className: `etat${p.marche ? " chaud" : ""}` }, p.libelle)),
       el("p", { className: "doux" },
-        p.marche ? `Demandé : ${degres(p.consigne)}, puissance ${p.auto ? "auto" : "manuelle"}` : "Température de la pièce"),
+        `Demandé : ${degres(p.consigne)}, ${p.profil ? `mode ${p.profil}` : `puissance ${p.auto ? "auto" : "manuelle"}`}`),
       vue.en_cours && el("p", { className: "doux" }, "Commande en cours, en attente de la réponse du poêle…")));
   }
 

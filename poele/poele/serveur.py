@@ -116,7 +116,7 @@ def _vue(app: web.Application) -> dict:
         "poele": etat and {
             "libelle": etat.libelle, "marche": etat.marche, "allumage": etat.allumage,
             "extinction": etat.extinction, "alarme": etat.alarme, "ambiante": etat.ambiante,
-            "consigne": etat.consigne, "auto": etat.auto, "puissance": etat.puissance,
+            "consigne": etat.consigne, "profil": etat.profil_special, "auto": etat.auto, "puissance": etat.puissance,
             "ventilation": etat.ventilation, "eco": etat.eco,
         },
         "en_cours": m.travail.cible.libelle if m.travail else None,

@@ -42,6 +42,12 @@ class Etat:
     chrono: bool | None  # programmation interne du poêle
     consigne: float | None
     puissance: int | None
+    profil: int | None = None
+
+    @property
+    def profil_special(self) -> str | None:
+        """Mode Nuit ou Confort de l'appli MCZ. Les autres valeurs varient selon les modèles."""
+        return {2: "Nuit", 3: "Confort"}.get(self.profil)
 
     @property
     def libelle(self) -> str:
@@ -101,6 +107,7 @@ def lire_etat(trame: str) -> Etat | None:
     return Etat(
         code=code, ventilation=h(2), ambiante=demi(6), auto=oui(22), eco=oui(23), chrono=oui(25),
         consigne=demi(26), puissance=p - 10 if p is not None and 11 <= p <= 15 else None,
+        profil=h(18),
     )
 
 
@@ -127,6 +134,11 @@ def cmd_ventilation(vitesse: int) -> str:
 
 def cmd_auto(on: bool) -> str:
     return _ecrire(40, int(on))
+
+
+def cmd_profil(auto: bool) -> str:
+    """Quitte le mode Nuit ou Confort : 1 = Dynamic, 0 = Manuel."""
+    return _ecrire(149, int(auto))
 
 
 def cmd_eco(on: bool) -> str:

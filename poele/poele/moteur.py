@@ -166,7 +166,7 @@ class Moteur:
 
     async def _surchauffe(self, etat: mcz.Etat) -> None:
         """En manuel le poêle ne s'arrête pas à la consigne : on repasse en auto."""
-        if etat.etabli and etat.auto is False and self._trop_chaud(etat):
+        if etat.etabli and etat.auto is False and not etat.profil_special and self._trop_chaud(etat):
             if self._mono() - self._surchauffe_a >= DELAI_SURCHAUFFE:
                 self._surchauffe_a = self._mono()
                 await self.liaison.envoyer(mcz.cmd_auto(True))
@@ -202,7 +202,9 @@ class Moteur:
             commandes.append(mcz.cmd_chrono(False))
         if etat.consigne != c.temp:
             commandes.append(mcz.cmd_consigne(c.temp))
-        if etat.auto != auto:
+        if etat.profil_special:
+            commandes.append(mcz.cmd_profil(auto))
+        elif etat.auto != auto:
             commandes.append(mcz.cmd_auto(auto))
         if c.eco is not None and etat.eco != c.eco:
             commandes.append(mcz.cmd_eco(c.eco))

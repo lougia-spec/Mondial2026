@@ -221,7 +221,7 @@ class LiaisonDemo:
 
     def __init__(self) -> None:
         self._v = dict(code=0, ventilation=6, ambiante=18.0, auto=True, eco=False, chrono=False,
-                       consigne=19.0, puissance=None)
+                       consigne=19.0, puissance=None, profil=1)
         self._manuel = 3
         self._depuis = time.monotonic()
         self._temp = 18.0
@@ -281,6 +281,8 @@ class LiaisonDemo:
             v["ventilation"] = n
         elif p in (40, 41, 1111):
             v[{40: "auto", 41: "eco", 1111: "chrono"}[p]] = bool(n)
+        elif p == 149:
+            v["profil"], v["auto"] = n, n == 1
         elif p == 1 and v["code"] >= 50:
             v["code"] = 0
         self._avancer()

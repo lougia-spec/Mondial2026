@@ -61,8 +61,16 @@ serveur, et une adresse en `https`.
 **Ne publiez jamais le numéro de série et l'adresse MAC :** ils suffisent à piloter le poêle. Le dépôt est public ;
 le fichier `.env` est ignoré par git.
 
+### Exemple : Railway
+
+1. Nouveau projet depuis ce dépôt GitHub, branche contenant `poele/`, « Root Directory » = `/poele`.
+2. Ajouter un volume monté sur `/donnees`.
+3. Renseigner `POELE_LIAISON=cloud`, `POELE_SERIE`, `POELE_MAC` et `POELE_MOT_DE_PASSE` dans « Variables ».
+4. Générer un domaine public dans les réglages réseau, puis ouvrir l'adresse.
+
 ## Bon à savoir
 
+- Les modes « Comfort » et « Overnight » sont affichés, mais le planning les remplace par la puissance auto ou manuelle.
 - Le planning coupe la programmation interne du poêle (« Chrono ») pour éviter que les deux se contredisent.
 - En alarme, le poêle n'est jamais rallumé automatiquement. Après acquittement, le planning attend la plage suivante.
 - Désactiver le planning laisse le poêle dans son état actuel.
